@@ -338,35 +338,133 @@ public sealed class ZadaniaLinq
     }
 
     /// <summary>
-    /// Wyzwanie 01: studenci z więcej niż jednym aktywnym przedmiotem.
+    /// Wyzwanie:
+    /// Znajdź studentów, którzy mają więcej niż jeden aktywny zapis.
+    /// Zwróć pełne imię i nazwisko oraz liczbę aktywnych przedmiotów.
+    ///
+    /// SQL:
+    /// SELECT s.Imie, s.Nazwisko, COUNT(*)
+    /// FROM Studenci s
+    /// JOIN Zapisy z ON s.Id = z.StudentId
+    /// WHERE z.CzyAktywny = 1
+    /// GROUP BY s.Imie, s.Nazwisko
+    /// HAVING COUNT(*) > 1;
     /// </summary>
     public IEnumerable<string> Wyzwanie01_StudenciZWiecejNizJednymAktywnymPrzedmiotem()
     {
-        throw new NotImplementedException("TODO: uzupełnij wyzwanie 01.");
+        return DaneUczelni.Zapisy
+            .Where(z => z.CzyAktywny)
+            .GroupBy(z => z.StudentId)
+            .Where(g => g.Count() > 1)
+            .Select(g => new
+            {
+                Student = DaneUczelni.Studenci.First(s => s.Id == g.Key),
+                Liczba = g.Count()
+            })
+            .OrderBy(x => x.Student.Nazwisko)
+            .ThenBy(x => x.Student.Imie)
+            .Select(x => $"{x.Student.Imie} {x.Student.Nazwisko}: {x.Liczba} {Plural(x.Liczba, "aktywny przedmiot", "aktywne przedmioty", "aktywnych przedmiotów")}");
     }
 
     /// <summary>
-    /// Wyzwanie 02: przedmioty startujące w kwietniu 2026 bez ocen końcowych.
+    /// Wyzwanie:
+    /// Wypisz przedmioty startujące w kwietniu 2026, dla których żaden zapis nie ma jeszcze oceny końcowej.
+    ///
+    /// SQL:
+    /// SELECT p.Nazwa
+    /// FROM Przedmioty p
+    /// JOIN Zapisy z ON p.Id = z.PrzedmiotId
+    /// WHERE MONTH(p.DataStartu) = 4 AND YEAR(p.DataStartu) = 2026
+    /// GROUP BY p.Nazwa
+    /// HAVING SUM(CASE WHEN z.OcenaKoncowa IS NOT NULL THEN 1 ELSE 0 END) = 0;
     /// </summary>
     public IEnumerable<string> Wyzwanie02_PrzedmiotyStartujaceWKwietniuBezOcenKoncowych()
     {
-        throw new NotImplementedException("TODO: uzupełnij wyzwanie 02.");
+        var przedmioty = DaneUczelni.Przedmioty
+            .Where(p => p.DataStartu.Month == 4 && p.DataStartu.Year == 2026)
+            .Join(DaneUczelni.Zapisy, p => p.Id, z => z.PrzedmiotId, (p, z) => new
+            {
+                P = p,
+                MaOceneKoncow = z.OcenaKoncowa.HasValue
+            })
+            .GroupBy(x => x.P.Id)
+            .Where(g => g.All(x => !x.MaOceneKoncow))
+            .Select(g => DaneUczelni.Przedmioty.First(p => p.Id == g.Key).Nazwa)
+            .ToList();
+
+        return przedmioty.Count > 0
+            ? przedmioty
+            : ["Brak przedmiotów spełniających kryteria (start w kwietniu 2026 i brak ocen końcowych)."];
     }
 
     /// <summary>
-    /// Wyzwanie 03: prowadzący i średnia ocen na ich przedmiotach.
+    /// Wyzwanie:
+    /// Oblicz średnią ocen końcowych dla każdego prowadzącego na podstawie wszystkich jego przedmiotów.
+    /// Pomiń brakujące oceny, ale pozostaw samych prowadzących w wyniku.
+    ///
+    /// SQL:
+    /// SELECT pr.Imie, pr.Nazwisko, AVG(z.OcenaKoncowa)
+    /// FROM Prowadzacy pr
+    /// LEFT JOIN Przedmioty p ON p.ProwadzacyId = pr.Id
+    /// LEFT JOIN Zapisy z ON z.PrzedmiotId = p.Id
+    /// WHERE z.OcenaKoncowa IS NOT NULL
+    /// GROUP BY pr.Imie, pr.Nazwisko;
     /// </summary>
     public IEnumerable<string> Wyzwanie03_ProwadzacyISredniaOcenNaIchPrzedmiotach()
     {
-        throw new NotImplementedException("TODO: uzupełnij wyzwanie 03.");
+        return DaneUczelni.Prowadzacy
+            .GroupJoin(DaneUczelni.Przedmioty, p => p.Id, x => x.ProwadzacyId, (p, przedmioty) => new
+            {
+                Prowadzacy = p,
+                // Wszystkie oceny końcowe ze wszystkich przedmiotów prowadzącego (null pominięte).
+                Oceny = przedmioty
+                    .SelectMany(x => DaneUczelni.Zapisy.Where(z => z.PrzedmiotId == x.Id).Select(z => z.OcenaKoncowa))
+                    .Where(o => o.HasValue)
+                    .Select(o => o!.Value)
+            })
+            .Select(x => new
+            {
+                x.Prowadzacy,
+                Srednia = x.Oceny.Any() ? x.Oceny.Average() : (double?)null
+            })
+            .OrderBy(x => x.Prowadzacy.Nazwisko)
+            .ThenBy(x => x.Prowadzacy.Imie)
+            .Select(x =>
+            {
+                var wartosc = x.Srednia.HasValue
+                    ? x.Srednia.Value.ToString("0.00", Invariant)
+                    : "brak ocen";
+                return $"{x.Prowadzacy.Imie} {x.Prowadzacy.Nazwisko}: {wartosc}";
+            });
     }
 
     /// <summary>
-    /// Wyzwanie 04: miasta i liczba aktywnych zapisów.
+    /// Wyzwanie:
+    /// Pokaż miasta studentów oraz liczbę aktywnych zapisów wykonanych przez studentów z danego miasta.
+    /// Posortuj wynik malejąco po liczbie aktywnych zapisów.
+    ///
+    /// SQL:
+    /// SELECT s.Miasto, COUNT(*)
+    /// FROM Studenci s
+    /// JOIN Zapisy z ON s.Id = z.StudentId
+    /// WHERE z.CzyAktywny = 1
+    /// GROUP BY s.Miasto
+    /// ORDER BY COUNT(*) DESC;
     /// </summary>
     public IEnumerable<string> Wyzwanie04_MiastaILiczbaAktywnychZapisow()
     {
-        throw new NotImplementedException("TODO: uzupełnij wyzwanie 04.");
+        return DaneUczelni.Zapisy
+            .Where(z => z.CzyAktywny)
+            .Join(DaneUczelni.Studenci, z => z.StudentId, s => s.Id, (z, s) => s.Miasto)
+            .GroupBy(m => m)
+            .Select(g => new
+            {
+                Miasto = g.Key,
+                Liczba = g.Count()
+            })
+            .OrderByDescending(x => x.Liczba)
+            .ThenBy(x => x.Miasto)
+            .Select(x => $"{x.Miasto}: {x.Liczba} {Plural(x.Liczba, "aktywny zapis", "aktywne zapisy", "aktywnych zapisów")}");
     }
 
     /// <summary>
